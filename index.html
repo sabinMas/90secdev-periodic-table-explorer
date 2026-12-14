@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Periodic Table Explorer</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2a3240;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    max-width: 1200px;
+    margin: 0 auto 16px;
+  }
+  h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .sub { color: var(--muted); font-size: 0.85rem; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 14px;
+  }
+  .controls input[type="search"] {
+    flex: 1 1 220px;
+    min-width: 160px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: var(--radius);
+    font-size: 0.9rem;
+    outline: none;
+  }
+  .controls input[type="search"]:focus { border-color: var(--accent); }
+
+  .seg {
+    display: inline-flex;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .seg button {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 9px 13px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg button.active { background: var(--accent); color: #0d1117; font-weight: 600; }
+  .seg button:not(.active):hover { color: var(--text); }
+
+  /* Grid */
+  .table-wrap { max-width: 1200px; margin: 0 auto; overflow-x: auto; }
+  .ptable {
+    display: grid;
+    grid-template-columns: repeat(18, minmax(42px, 1fr));
+    grid-auto-rows: minmax(42px, auto);
+    gap: 4px;
+    min-width: 820px;
+  }
+  .cell {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.08);
+    padding: 3px 4px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, opacity 0.15s ease;
+    color: #fff;
+  }
+  .cell:hover { transform: scale(1.12); z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,0.6); }
+  .cell .num { font-size: 0.5rem; line-height: 1; opacity: 0.85; }
+  .cell .sym { font-size: 1.05rem; font-weight: 700; line-height: 1; }
+  .cell .nm { font-size: 0.42rem; line-height: 1.05; opacity: 0.9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cell.dim { opacity: 0.12; }
+  .cell.match { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .cell.selected { outline: 2px solid #fff; outline-offset: 1px; z-index: 4; }
+  .cell .val { font-size: 0.48rem; opacity: 0.95; text-align: right; }
+
+  .legend {
+    max-width: 1200px;
+    margin: 16px auto 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .gradient-legend { align-items: center; gap: 8px; }
+  .gradient-bar { width: 160px; height: 12px; border-radius: 3px; }
+
+  /* Detail card */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .overlay.open { display: flex; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 420px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .card-head {
+    padding: 18px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    color: #fff;
+  }
+  .card-head .big-sym { font-size: 2.6rem; font-weight: 800; line-height: 1; }
+  .card-head .big-num { font-size: 0.8rem; opacity: 0.85; }
+  .card-head .big-name { font-size: 1.1rem; font-weight: 600; margin-top: 2px; }
+  .card-head .cat-tag { font-size: 0.7rem; opacity: 0.9; text-transform: capitalize; }
+  .close-btn {
+    background: rgba(0,0,0,0.25);
+    border: none; color: #fff;
+    width: 30px; height: 30px; border-radius: 50%;
+    font-size: 1.1rem; cursor: pointer; line-height: 1;
+  }
+  .card-body { padding: 16px 20px 20px; }
+  .props { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .prop {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+  }
+  .prop .k { font-size: 0.68rem; color: var(--muted); }
+  .prop .v { font-size: 0.95rem; font-weight: 600; margin-top: 2px; }
+
+  .quiz-launch {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 14px;
+    border-radius: var(--radius);
+    font-size: 0.85rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .quiz-launch:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Quiz card */
+  .quiz-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: 100%;
+    max-width: 420px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .quiz-card.flash-ok { background: #0f3d26; border-color: #2fbf71; }
+  .quiz-card.flash-bad { background: #4a1420; border-color: #ff6b6b; }
+  .quiz-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .quiz-head h2 { font-size: 1rem; font-weight: 600; }
+  .quiz-score { font-size: 0.8rem; color: var(--muted); }
+  .quiz-score b { color: var(--text); }
+  .quiz-body { padding: 24px 20px; text-align: center; }
+  .quiz-sym {
+    font-size: 4rem;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .quiz-prompt { color: var(--muted); font-size: 0.85rem; margin-bottom: 18px; }
+  .quiz-body input[type="text"] {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 11px 14px;
+    border-radius: var(--radius);
+    font-size: 1rem;
+    outline: none;
+    text-align: center;
+  }
+  .quiz-body input[type="text"]:focus { border-color: var(--accent); }
+  .quiz-feedback { min-height: 22px; margin-top: 14px; font-size: 0.9rem; font-weight: 600; }
+  .quiz-feedback.ok { color: #2fbf71; }
+  .quiz-feedback.bad { color: #ff6b6b; }
+  .quiz-actions { display: flex; gap: 10px; margin-top: 18px; }
+  .quiz-actions button {
+    flex: 1;
+    padding: 11px;
+    border-radius: var(--radius);
+    border: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary { background: var(--accent); color: #0d1117; }
+  .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border) !important; }
+  .quiz-reset { background: none; border: none; color: var(--muted); font-size: 0.72rem; cursor: pointer; text-decoration: underline; margin-top: 14px; }
+
+  footer { max-width: 1200px; margin: 20px auto 0; color: var(--muted); font-size: 0.72rem; text-align: center; }
+
+  @media (max-width: 560px) {
+    body { padding: 10px; }
+    h1 { font-size: 1.15rem; }
+    .cell .nm { display: none; }
+    .cell .val { font-size: 0.42rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Periodic Table Explorer</h1>
+  <div class="sub">Click any element for details. Search by name, symbol, or number.</div>
+  <div class="controls">
+    <input type="search" id="search" placeholder="Search elements…" autocomplete="off" />
+    <div class="seg" id="view-seg">
+      <button data-view="category" class="active">Category</button>
+      <button data-view="electronegativity">Electronegativity</button>
+      <button data-view="mass">Mass</button>
+    </div>
+    <button id="quiz-btn" class="quiz-launch">🎯 Quiz</button>
+  </div>
+</header>
+
+<div class="table-wrap">
+  <div class="ptable" id="ptable"></div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<div class="overlay" id="overlay">
+  <div class="card" id="card">
+    <div class="card-head" id="card-head"></div>
+    <div class="card-body" id="card-body"></div>
+  </div>
+</div>
+
+<div class="overlay" id="quiz-overlay">
+  <div class="quiz-card" id="quiz-card">
+    <div class="quiz-head">
+      <h2>Element Quiz</h2>
+      <div class="quiz-score">Score: <b id="q-correct">0</b> / <span id="q-total">0</span></div>
+    </div>
+    <div class="quiz-body">
+      <div class="quiz-sym" id="q-sym">?</div>
+      <div class="quiz-prompt">What is the name of this element?</div>
+      <form id="q-form" autocomplete="off">
+        <input type="text" id="q-input" placeholder="Type the element name…" />
+        <div class="quiz-feedback" id="q-feedback"></div>
+        <div class="quiz-actions">
+          <button type="submit" class="btn-primary" id="q-submit">Check</button>
+          <button type="button" class="btn-ghost" id="q-close">Close</button>
+        </div>
+      </form>
+      <button class="quiz-reset" id="q-reset">Reset score</button>
+    </div>
+  </div>
+</div>
+
+<footer>Data is approximate &middot; built as a single static page, no external libraries.</footer>
+
+<script>
+// ---- Element data ----
+// [number, symbol, name, mass, category, electronegativity|null, xpos, ypos]
+const CAT = {
+  "alkali metal":        "#ff6b6b",
+  "alkaline earth metal":"#ffa94d",
+  "transition metal":    "#ffd43b",
+  "post-transition metal":"#69db7c",
+  "metalloid":           "#38d9a9",
+  "nonmetal":            "#4dabf7",
+  "halogen":             "#748ffc",
+  "noble gas":           "#da77f2",
+  "lanthanide":          "#f783ac",
+  "actinide":            "#e64980",
+  "unknown":             "#868e96"
+};
+
+const E = [
+ [1,"H","Hydrogen",1.008,"nonmetal",2.20,1,1],
+ [2,"He","Helium",4.0026,"noble gas",null,18,1],
+ [3,"Li","Lithium",6.94,"alkali metal",0.98,1,2],
+ [4,"Be","Beryllium",9.0122,"alkaline earth metal",1.57,2,2],
+ [5,"B","Boron",10.81,"metalloid",2.04,13,2],
+ [6,"C","Carbon",12.011,"nonmetal",2.55,14,2],
+ [7,"N","Nitrogen",14.007,"nonmetal",3.04,15,2],
+ [8,"O","Oxygen",15.999,"nonmetal",3.44,16,2],
+ [9,"F","Fluorine",18.998,"halogen",3.98,17,2],
+ [10,"Ne","Neon",20.180,"noble gas",null,18,2],
+ [11,"Na","Sodium",22.990,"alkali metal",0.93,1,3],
+ [12,"Mg","Magnesium",24.305,"alkaline earth metal",1.31,2,3],
+ [13,"Al","Aluminium",26.982,"post-transition metal",1.61,13,3],
+ [14,"Si","Silicon",28.085,"metalloid",1.90,14,3],
+ [15,"P","Phosphorus",30.974,"nonmetal",2.19,15,3],
+ [16,"S","Sulfur",32.06,"nonmetal",2.58,16,3],
+ [17,"Cl","Chlorine",35.45,"halogen",3.16,17,3],
+ [18,"Ar","Argon",39.948,"noble gas",null,18,3],
+ [19,"K","Potassium",39.098,"alkali metal",0.82,1,4],
+ [20,"Ca","Calcium",40.078,"alkaline earth metal",1.00,2,4],
+ [21,"Sc","Scandium",44.956,"transition metal",1.36,3,4],
+ [22,"Ti","Titanium",47.867,"transition metal",1.54,4,4],
+ [23,"V","Vanadium",50.942,"transition metal",1.63,5,4],
+ [24,"Cr","Chromium",51.996,"transition metal",1.66,6,4],
+ [25,"Mn","Manganese",54.938,"transition metal",1.55,7,4],
+ [26,"Fe","Iron",55.845,"transition metal",1.83,8,4],
+ [27,"Co","Cobalt",58.933,"transition metal",1.88,9,4],
+ [28,"Ni","Nickel",58.693,"transition metal",1.91,10,4],
+ [29,"Cu","Copper",63.546,"transition metal",1.90,11,4],
+ [30,"Zn","Zinc",65.38,"transition metal",1.65,12,4],
+ [31,"Ga","Gallium",69.723,"post-transition metal",1.81,13,4],
+ [32,"Ge","Germanium",72.630,"metalloid",2.01,14,4],
+ [33,"As","Arsenic",74.922,"metalloid",2.18,15,4],
+ [34,"Se","Selenium",78.971,"nonmetal",2.55,16,4],
+ [35,"Br","Bromine",79.904,"halogen",2.96,17,4],
+ [36,"Kr","Krypton",83.798,"noble gas",3.00,18,4],
+ [37,"Rb","Rubidium",85.468,"alkali metal",0.82,1,5],
+ [38,"Sr","Strontium",87.62,"alkaline earth metal",0.95,2,5],
+ [39,"Y","Yttrium",88.906,"transition metal",1.22,3,5],
+ [40,"Zr","Zirconium",91.224,"transition metal",1.33,4,5],
+ [41,"Nb","Niobium",92.906,"transition metal",1.60,5,5],
+ [42,"Mo","Molybdenum",95.95,"transition metal",2.16,6,5],
+ [43,"Tc","Technetium",98,"transition metal",1.90,7,5],
+ [44,"Ru","Ruthenium",101.07,"transition metal",2.20,8,5],
+ [45,"Rh","Rhodium",102.91,"transition metal",2.28,9,5],
+ [46,"Pd","Palladium",106.42,"transition metal",2.20,10,5],
+ [47,"Ag","Silver",107.87,"transition metal",1.93,11,5],
+ [48,"Cd","Cadmium",112.41,"transition metal",1.69,12,5],
+ [49,"In","Indium",114.82,"post-transition metal",1.78,13,5],
+ [50,"Sn","Tin",118.71,"post-transition metal",1.96,14,5],
+ [51,"Sb","Antimony",121.76,"metalloid",2.05,15,5],
+ [52,"Te","Tellurium",127.60,"metalloid",2.10,16,5],
+ [53,"I","Iodine",126.90,"halogen",2.66,17,5],
+ [54,"Xe","Xenon",131.29,"noble gas",2.60,18,5],
+ [55,"Cs","Caesium",132.91,"alkali metal",0.79,1,6],
+ [56,"Ba","Barium",137.33,"alkaline earth metal",0.89,2,6],
+ [57,"La","Lanthanum",138.91,"lanthanide",1.10,3,9],
+ [58,"Ce","Cerium",140.12,"lanthanide",1.12,4,9],
+ [59,"Pr","Praseodymium",140.91,"lanthanide",1.13,5,9],
+ [60,"Nd","Neodymium",144.24,"lanthanide",1.14,6,9],
+ [61,"Pm","Promethium",145,"lanthanide",null,7,9],
+ [62,"Sm","Samarium",150.36,"lanthanide",1.17,8,9],
+ [63,"Eu","Europium",151.96,"lanthanide",null,9,9],
+ [64,"Gd","Gadolinium",157.25,"lanthanide",1.20,10,9],
+ [65,"Tb","Terbium",158.93,"lanthanide",null,11,9],
+ [66,"Dy","Dysprosium",162.50,"lanthanide",1.22,12,9],
+ [67,"Ho","Holmium",164.93,"lanthanide",1.23,13,9],
+ [68,"Er","Erbium",167.26,"lanthanide",1.24,14,9],
+ [69,"Tm","Thulium",168.93,"lanthanide",1.25,15,9],
+ [70,"Yb","Ytterbium",173.05,"lanthanide",null,16,9],
+ [71,"Lu","Lutetium",174.97,"lanthanide",1.27,17,9],
+ [72,"Hf","Hafnium",178.49,"transition metal",1.30,4,6],
+ [73,"Ta","Tantalum",180.95,"transition metal",1.50,5,6],
+ [74,"W","Tungsten",183.84,"transition metal",2.36,6,6],
+ [75,"Re","Rhenium",186.21,"transition metal",1.90,7,6],
+ [76,"Os","Osmium",190.23,"transition metal",2.20,8,6],
+ [77,"Ir","Iridium",192.22,"transition metal",2.20,9,6],
+ [78,"Pt","Platinum",195.08,"transition metal",2.28,10,6],
+ [79,"Au","Gold",196.97,"transition metal",2.54,11,6],
+ [80,"Hg","Mercury",200.59,"transition metal",2.00,12,6],
+ [81,"Tl","Thallium",204.38,"post-transition metal",1.62,13,6],
+ [82,"Pb","Lead",207.2,"post-transition metal",2.33,14,6],
+ [83,"Bi","Bismuth",208.98,"post-transition metal",2.02,15,6],
+ [84,"Po","Polonium",209,"post-transition metal",2.00,16,6],
+ [85,"At","Astatine",210,"halogen",2.20,17,6],
+ [86,"Rn","Radon",222,"noble gas",2.20,18,6],
+ [87,"Fr","Francium",223,"alkali metal",0.70,1,7],
+ [88,"Ra","Radium",226,"alkaline earth metal",0.90,2,7],
+ [89,"Ac","Actinium",227,"actinide",1.10,3,10],
+ [90,"Th","Thorium",232.04,"actinide",1.30,4,10],
+ [91,"Pa","Protactinium",231.04,"actinide",1.50,5,10],
+ [92,"U","Uranium",238.03,"actinide",1.38,6,10],
+ [93,"Np","Neptunium",237,"actinide",1.36,7,10],
+ [94,"Pu","Plutonium",244,"actinide",1.28,8,10],
+ [95,"Am","Americium",243,"actinide",1.30,9,10],
+ [96,"Cm","Curium",247,"actinide",1.30,10,10],
+ [97,"Bk","Berkelium",247,"actinide",1.30,11,10],
+ [98,"Cf","Californium",251,"actinide",1.30,12,10],
+ [99,"Es","Einsteinium",252,"actinide",1.30,13,10],
+ [100,"Fm","Fermium",257,"actinide",1.30,14,10],
+ [101,"Md","Mendelevium",258,"actinide",1.30,15,10],
+ [102,"No","Nobelium",259,"actinide",1.30,16,10],
+ [103,"Lr","Lawrencium",266,"actinide",null,17,10],
+ [104,"Rf","Rutherfordium",267,"transition metal",null,4,7],
+ [105,"Db","Dubnium",268,"transition metal",null,5,7],
+ [106,"Sg","Seaborgium",269,"transition metal",null,6,7],
+ [107,"Bh","Bohrium",270,"transition metal",null,7,7],
+ [108,"Hs","Hassium",269,"transition metal",null,8,7],
+ [109,"Mt","Meitnerium",278,"unknown",null,9,7],
+ [110,"Ds","Darmstadtium",281,"unknown",null,10,7],
+ [111,"Rg","Roentgenium",282,"unknown",null,11,7],
+ [112,"Cn","Copernicium",285,"transition metal",null,12,7],
+ [113,"Nh","Nihonium",286,"unknown",null,13,7],
+ [114,"Fl","Flerovium",289,"unknown",null,14,7],
+ [115,"Mc","Moscovium",290,"unknown",null,15,7],
+ [116,"Lv","Livermorium",293,"unknown",null,16,7],
+ [117,"Ts","Tennessine",294,"unknown",null,17,7],
+ [118,"Og","Oganesson",294,"unknown",null,18,7]
+].map(a => ({number:a[0],symbol:a[1],name:a[2],mass:a[3],category:a[4],en:a[5],x:a[6],y:a[7]}));
+
+// ---- State (persisted) ----
+const STORE_KEY = "pte-state-v1";
+let state = { view: "category", selected: null, quizCorrect: 0, quizTotal: 0 };
+try {
+  const s = JSON.parse(localStorage.getItem(STORE_KEY));
+  if (s && typeof s === "object") state = Object.assign(state, s);
+} catch (_) {}
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {} }
+
+// ---- Heatmap helpers ----
+const massVals = E.map(e => e.mass);
+const enVals = E.filter(e => e.en != null).map(e => e.en);
+const ranges = {
+  mass: { min: Math.min(...massVals), max: Math.max(...massVals) },
+  electronegativity: { min: Math.min(...enVals), max: Math.max(...enVals) }
+};
+// cool -> hot gradient
+function heatColor(t) { // t in [0,1]
+  t = Math.max(0, Math.min(1, t));
+  const stops = [
+    [33,102,172],   // deep blue
+    [67,147,195],
+    [146,197,222],
+    [253,219,199],
+    [244,165,130],
+    [214,96,77],
+    [178,24,43]     // deep red
+  ];
+  const seg = t * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(seg));
+  const f = seg - i;
+  const a = stops[i], b = stops[i + 1];
+  const r = Math.round(a[0] + (b[0] - a[0]) * f);
+  const g = Math.round(a[1] + (b[1] - a[1]) * f);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * f);
+  return `rgb(${r},${g},${bl})`;
+}
+function cellColor(e) {
+  if (state.view === "category") return CAT[e.category] || CAT.unknown;
+  const key = state.view;
+  const val = key === "mass" ? e.mass : e.en;
+  if (val == null) return "#30363d";
+  const { min, max } = ranges[key];
+  return heatColor((val - min) / (max - min));
+}
+
+// ---- Render grid ----
+const ptable = document.getElementById("ptable");
+const cells = {};
+function buildGrid() {
+  ptable.innerHTML = "";
+  // label cells for lanthanide/actinide placeholder at periods 6/7 group 3
+  E.forEach(e => {
+    const c = document.createElement("div");
+    c.className = "cell";
+    c.style.gridColumn = e.x;
+    c.style.gridRow = e.y;
+    c.dataset.num = e.number;
+    c.innerHTML = `<div class="num">${e.number}</div>
+      <div class="sym">${e.symbol}</div>
+      <div class="nm">${e.name}</div>
+      <div class="val"></div>`;
+    c.addEventListener("click", () => openCard(e));
+    ptable.appendChild(c);
+    cells[e.number] = c;
+  });
+  // small gap row so lanth/actinide float lower
+  const spacer = document.createElement("div");
+  spacer.style.gridRow = 8;
+  spacer.style.gridColumn = "1 / span 18";
+  spacer.style.height = "10px";
+  ptable.appendChild(spacer);
+  paint();
+}
+
+function paint() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  E.forEach(e => {
+    const c = cells[e.number];
+    c.style.background = cellColor(e);
+    const valEl = c.querySelector(".val");
+    if (state.view === "mass") valEl.textContent = e.mass.toFixed(2);
+    else if (state.view === "electronegativity") valEl.textContent = e.en != null ? e.en.toFixed(2) : "–";
+    else valEl.textContent = "";
+    // search filtering
+    let match = true;
+    if (q) {
+      match = e.name.toLowerCase().includes(q)
+        || e.symbol.toLowerCase() === q
+        || e.symbol.toLowerCase().startsWith(q)
+        || String(e.number) === q
+        || e.category.includes(q);
+    }
+    c.classList.toggle("dim", !!q && !match);
+    c.classList.toggle("match", !!q && match);
+    c.classList.toggle("selected", state.selected === e.number);
+  });
+  buildLegend();
+}
+
+function buildLegend() {
+  const legend = document.getElementById("legend");
+  if (state.view === "category") {
+    legend.classList.remove("gradient-legend");
+    legend.innerHTML = Object.entries(CAT).map(([k, v]) =>
+      `<span><i style="background:${v}"></i>${k}</span>`).join("");
+  } else {
+    legend.classList.add("gradient-legend");
+    const { min, max } = ranges[state.view];
+    const label = state.view === "mass" ? "Atomic mass (u)" : "Electronegativity (Pauling)";
+    const grad = `linear-gradient(to right, ${heatColor(0)}, ${heatColor(0.33)}, ${heatColor(0.5)}, ${heatColor(0.75)}, ${heatColor(1)})`;
+    legend.innerHTML = `<span>${label}:</span>
+      <span>${min.toFixed(2)}</span>
+      <span class="gradient-bar" style="background:${grad}"></span>
+      <span>${max.toFixed(2)}</span>
+      <span style="margin-left:10px"><i style="background:#30363d"></i>no data</span>`;
+  }
+}
+
+// ---- Detail card ----
+const overlay = document.getElementById("overlay");
+function openCard(e) {
+  state.selected = e.number;
+  save();
+  paint();
+  const color = CAT[e.category] || CAT.unknown;
+  const head = document.getElementById("card-head");
+  head.style.background = `linear-gradient(135deg, ${color}, ${color}bb)`;
+  head.innerHTML = `
+    <div>
+      <div class="big-num">#${e.number}</div>
+      <div class="big-sym">${e.symbol}</div>
+      <div class="big-name">${e.name}</div>
+      <div class="cat-tag">${e.category}</div>
+    </div>
+    <button class="close-btn" id="close-btn" aria-label="Close">&times;</button>`;
+  const body = document.getElementById("card-body");
+  body.innerHTML = `
+    <div class="props">
+      <div class="prop"><div class="k">Atomic number</div><div class="v">${e.number}</div></div>
+      <div class="prop"><div class="k">Atomic mass</div><div class="v">${e.mass} u</div></div>
+      <div class="prop"><div class="k">Electronegativity</div><div class="v">${e.en != null ? e.en : "—"}</div></div>
+      <div class="prop"><div class="k">Category</div><div class="v" style="text-transform:capitalize">${e.category}</div></div>
+      <div class="prop"><div class="k">Group</div><div class="v">${e.y < 8 ? e.x : "—"}</div></div>
+      <div class="prop"><div class="k">Period</div><div class="v">${e.y < 8 ? e.y : (e.category === "lanthanide" ? 6 : 7)}</div></div>
+    </div>`;
+  overlay.classList.add("open");
+  document.getElementById("close-btn").addEventListener("click", closeCard);
+}
+function closeCard() { overlay.classList.remove("open"); }
+overlay.addEventListener("click", ev => { if (ev.target === overlay) closeCard(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeCard(); });
+
+// ---- Controls ----
+document.getElementById("search").addEventListener("input", paint);
+document.getElementById("view-seg").addEventListener("click", ev => {
+  const btn = ev.target.closest("button");
+  if (!btn) return;
+  state.view = btn.dataset.view;
+  save();
+  updateSeg();
+  paint();
+});
+function updateSeg() {
+  document.querySelectorAll("#view-seg button").forEach(b =>
+    b.classList.toggle("active", b.dataset.view === state.view));
+}
+
+// ---- Quiz mode ----
+const quizOverlay = document.getElementById("quiz-overlay");
+const quizCard = document.getElementById("quiz-card");
+const qSym = document.getElementById("q-sym");
+const qInput = document.getElementById("q-input");
+const qFeedback = document.getElementById("q-feedback");
+const qSubmit = document.getElementById("q-submit");
+const qForm = document.getElementById("q-form");
+let quizCurrent = null;   // element being asked
+let quizAnswered = false; // whether current question was graded
+let flashTimer = null;
+
+function updateScoreDisplay() {
+  document.getElementById("q-correct").textContent = state.quizCorrect;
+  document.getElementById("q-total").textContent = state.quizTotal;
+}
+
+function nextQuestion() {
+  quizCurrent = E[Math.floor(Math.random() * E.length)];
+  quizAnswered = false;
+  qSym.textContent = quizCurrent.symbol;
+  qSym.style.color = CAT[quizCurrent.category] || CAT.unknown;
+  qInput.value = "";
+  qInput.disabled = false;
+  qFeedback.textContent = "";
+  qFeedback.className = "quiz-feedback";
+  qSubmit.textContent = "Check";
+  qInput.focus();
+}
+
+function flash(ok) {
+  quizCard.classList.remove("flash-ok", "flash-bad");
+  // force reflow so the class re-applies even on consecutive same results
+  void quizCard.offsetWidth;
+  quizCard.classList.add(ok ? "flash-ok" : "flash-bad");
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => quizCard.classList.remove("flash-ok", "flash-bad"), 600);
+}
+
+function gradeAnswer() {
+  const guess = qInput.value.trim().toLowerCase();
+  if (!guess) return;
+  const correct = guess === quizCurrent.name.toLowerCase();
+  state.quizTotal++;
+  if (correct) state.quizCorrect++;
+  save();
+  updateScoreDisplay();
+  flash(correct);
+  quizAnswered = true;
+  qInput.disabled = true;
+  if (correct) {
+    qFeedback.textContent = "✓ Correct!";
+    qFeedback.className = "quiz-feedback ok";
+  } else {
+    qFeedback.textContent = `✗ It was ${quizCurrent.name}`;
+    qFeedback.className = "quiz-feedback bad";
+  }
+  qSubmit.textContent = "Next →";
+}
+
+function openQuiz() {
+  updateScoreDisplay();
+  quizOverlay.classList.add("open");
+  nextQuestion();
+}
+function closeQuiz() {
+  quizOverlay.classList.remove("open");
+  clearTimeout(flashTimer);
+  quizCard.classList.remove("flash-ok", "flash-bad");
+}
+
+qForm.addEventListener("submit", ev => {
+  ev.preventDefault();
+  if (quizAnswered) nextQuestion();
+  else gradeAnswer();
+});
+document.getElementById("quiz-btn").addEventListener("click", openQuiz);
+document.getElementById("q-close").addEventListener("click", closeQuiz);
+document.getElementById("q-reset").addEventListener("click", () => {
+  state.quizCorrect = 0;
+  state.quizTotal = 0;
+  save();
+  updateScoreDisplay();
+});
+quizOverlay.addEventListener("click", ev => { if (ev.target === quizOverlay) closeQuiz(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeQuiz(); });
+
+// ---- Init ----
+buildGrid();
+updateSeg();
+if (state.selected) {
+  const e = E.find(x => x.number === state.selected);
+  if (e) openCard(e);
+}
+</script>
+</body>
+</html>
